@@ -1,94 +1,81 @@
-import { Navigate, useNavigate } from "react-router-dom";
-import { useAuth } from "../auth/AuthProvider";
-import DefaultLayout from "../layout/defaultLayout";
 import { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
 import { API_URL } from "../auth/constants";
-import type { AuthResponse, AuthResponseError } from "../types/types";
-import "../App.css";
-import Swal from 'sweetalert2';
+import { useAuth } from "../auth/AuthProvider";
+import Swal from "sweetalert2";
+import "../styles/Login.css";
 
-export default function Login() {
+function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [errorResponse, setErrorResponse] = useState("");
-  const auth = useAuth();
   const navigate = useNavigate();
+  const auth = useAuth();
 
-  async function validationSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+
     if (!username.trim() || !password.trim()) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: 'Todos los campos son obligatorios y no pueden contener solo espacios en blanco',
-      });
+      Swal.fire("Campos requeridos", "Usuario y contraseña son obligatorios.", "warning");
       return;
     }
-    handleSubmit(e);
-  };
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
     try {
       const response = await fetch(`${API_URL}/login`, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          username: username.trim(),
-          password: password.trim(),
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password }),
       });
 
-      if (response.ok) {
-        console.log("Usuario ingresado satisfactoriamente");
-        setErrorResponse("");
-        const json = await response.json();
-        console.log(json);
-
-        if (json.accessToken && json.refreshToken) {
-          auth.saveUser({ body: json } as AuthResponse);
-          navigate("profile");
-        }
-      } else {
-        const json = await response.json() as AuthResponseError;
-        console.log("Something went wrong:", json);
-        setErrorResponse(json.body.error);
-        Swal.fire({
-          icon: 'error',
-          title: 'Error',
-          text: json.body.error || 'No se pudo iniciar sesión. Verifica tu nombre de usuario y contraseña.',
-        });
+      const data = await response.json().catch(() => null);
+      if (!data) {
+        Swal.fire("Error", "Respuesta del servidor inválida.", "error");
+        return;
       }
-    } catch (error) {
-      console.log("Error al enviar la solicitud", error);
-      Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: 'No se pudo iniciar sesión. Verifica tu nombre de usuario y contraseña.',
-      });
+
+      if (response.ok && data.body?.user && data.body?.accessToken) {
+        auth.saveUser({ user: data.body.user, accessToken: data.body.accessToken });
+        await Swal.fire("¡Bienvenido!", "Inicio de sesión exitoso.", "success");
+        navigate("/profile");
+      } else {
+        Swal.fire("No se pudo iniciar sesión", data.body?.error || "Credenciales inválidas", "error");
+      }
+    } catch {
+      Swal.fire("Error de red", "No se pudo conectar con el servidor.", "error");
     }
   }
 
-  if (auth.isAuthenticated) {
-    return <Navigate to="/profile" />;
-  }
-
   return (
-    <DefaultLayout>
-      <form className="form" onSubmit={validationSubmit}>
-        <h1>Login</h1>
-        {!!errorResponse && <div className="errorMessage">{errorResponse}</div>}
-
-        <label>Username</label>
-        <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} />
-
-        <label>Password</label>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-
-        <button>Login</button>
+    <div className="login-container">
+      <form className="login-form" onSubmit={handleSubmit}>
+        <h2 className="login-title">Questify</h2>
+        <div className="form-group">
+          <label htmlFor="username">Usuario</label>
+          <input
+            id="username"
+            className="login-input"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="password">Contraseña</label>
+          <input
+            id="password"
+            type="password"
+            className="login-input"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </div>
+        <button type="submit" className="login-button">Iniciar sesión</button>
+        <p className="signup-link">
+          No tienes cuenta? <Link to="/signup">Registrate aquí</Link>
+        </p>
       </form>
-    </DefaultLayout>
+    </div>
   );
 }
+
+export default Login;

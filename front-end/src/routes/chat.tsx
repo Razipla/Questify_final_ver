@@ -1,87 +1,133 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import io, { Socket } from "socket.io-client";
-import { CHAT_WS_URL } from "../auth/constants";
-import "../App.css";
-import "../chat.css";
+import { useSearchParams } from "react-router-dom";
+import { io, Socket } from "socket.io-client";
+import axios from "axios";
+import Swal from "sweetalert2";
+import "../styles/Chat.css";
 
-interface IMessage {
-  sender: string;
+let socket: Socket | null = null;
+
+interface Message {
   content: string;
-  timestamp: Date;
+  sender: string;  
+  timestamp: string;
 }
 
 export default function Chat() {
-  let socket: Socket;
-  const { userId, roomId } = useParams<{ userId: string; roomId: string }>();
-  const [messages, setMessages] = useState<IMessage[]>([]);
-  const [newMessage, setNewMessage] = useState("");
   const auth = useAuth();
+  const [searchParams] = useSearchParams();
+  const room = searchParams.get("room");
+  const recipient = searchParams.get("user");
 
-  // pedimos chat -> query existe un room? id: 1 y id: 2?
-  // existe? retorna id : crea y luego retorna.
-  // usuario 1, usuario 2, usuario..n, messages: Message[];
-  //
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [newMessage, setNewMessage] = useState("");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    socket = io(CHAT_WS_URL, { query: { room: roomId } });
-    socket.on("messageReceived", handleNewMessage);
+    if (!socket) {
+      try {
+        socket = io("/", { path: "/socket.io", transports: ["websocket"] });
+      } catch {
+        Swal.fire("Error", "No se pudo iniciar la conexión de chat.", "error");
+      }
+    }
+  }, []);
+
+  // Cargar mensajes y unirse al room
+  useEffect(() => {
+    if (!room) {
+      Swal.fire("Sala inválida", "Falta el parámetro de sala.", "warning");
+      return;
+    }
+    if (!auth.accessToken) {
+      Swal.fire("Sesión requerida", "Inicia sesión para chatear.", "info");
+      return;
+    }
+    if (!socket) return;
+
+    socket.emit("join", { room });
+
+    axios
+      .get(`/api/messages/${room}`, {
+        headers: { Authorization: `Bearer ${auth.accessToken}` },
+      })
+      .then((res) => {
+        if (Array.isArray(res.data.body)) setMessages(res.data.body);
+      })
+      .catch(() => {
+        Swal.fire("Error", "No se pudieron cargar los mensajes.", "error");
+      });
+
+    function onMessage(message: Message) {
+      setMessages((prev) => {
+        if (prev.some((m) => m.timestamp === message.timestamp && m.content === message.content))
+          return prev;
+        return [...prev, message];
+      });
+    }
+
+    socket.on("messageReceived", onMessage);
     return () => {
-      socket.disconnect();
+      socket?.off("messageReceived", onMessage);
     };
-  });
+  }, [room, auth.accessToken]);
 
-  useEffect(() => {}, [userId]);
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
-  const handleNewMessage = (message: IMessage) => {
-    console.log("!!!!!!!!!", message);
-    setMessages([...messages, message]);
-  };
+  async function handleSendMessage() {
+    if (!socket) {
+      await Swal.fire("Conexión perdida", "Reconecta e intenta de nuevo.", "error");
+      return;
+    }
+    if (!newMessage.trim()) {
+      await Swal.fire("Mensaje vacío", "Escribe un mensaje antes de enviar.", "warning");
+      return;
+    }
 
-  const sendMessage = async () => {
-    if (!newMessage.trim()) return;
+    const senderUsername = auth.user?.username ?? "Anonymous";
+    const senderId = (auth.user as any)?._id || (auth.user as any)?.id;
 
-    const message = {
-      sender: auth.getUser()?.username,
+    const message: Message = {
       content: newMessage.trim(),
-      timestamp: new Date(),
+      sender: senderUsername,
+      timestamp: new Date().toISOString(), // ISO evita colisiones
     };
 
-    socket.emit("newMessage", message);
-
-    // await sendMessageToServer(message);
-    // setMessages([...messages, message]);
+    socket.emit("newMessage", { ...message, senderId, room });
+    setMessages((prev) => [...prev, message]);
     setNewMessage("");
-  };
+  }
 
   return (
     <div className="chat-container">
-      <h2>Chat con {userId}</h2>
+      <h2>Chat with {recipient ?? "..."}</h2>
       <div className="messages">
-        {messages.map((msg, index) => (
+        {messages.map((msg, idx) => (
           <div
-            key={index}
-            className={`message ${
-              msg.sender === auth.getUser()?.username ? "sent" : "received"
-            }`}
+            key={idx}
+            className={`message ${msg.sender === auth.user?.username ? "sent" : "received"}`}
           >
-            <span className="sender chat-item">{`${msg.sender}:`}</span>
-            <span className="content chat-item">{msg.content}</span>
-            <span className="timestamp chat-item">
-              ----{msg.timestamp.toString()}
-            </span>
+            <div className="content">{msg.content}</div>
+            <div className="meta">
+              <span>{msg.sender}</span>
+              <span>{new Date(msg.timestamp).toLocaleString()}</span>
+            </div>
           </div>
         ))}
+        <div ref={messagesEndRef}></div>
       </div>
       <div className="new-message">
         <input
           type="text"
-          placeholder="Escribe un mensaje..."
+          placeholder="Type your message..."
           value={newMessage}
           onChange={(e) => setNewMessage(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
         />
-        <button onClick={sendMessage}>Enviar</button>
+        <button onClick={handleSendMessage}>Send</button>
       </div>
     </div>
   );

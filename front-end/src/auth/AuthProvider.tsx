@@ -1,133 +1,60 @@
-import { useContext, createContext, useState, useEffect } from "react";
-import type { AuthResponse, AccessTokenResponse, User } from "../types/types";
-import { API_URL } from "./constants";
+import { createContext, useContext, useState, useEffect } from "react";
+import Swal from "sweetalert2";
+import type { AuthContextType, User } from "../types/types";
 
-// Provee un contexto de autenticación y gestiona el estado de autenticación de la aplicación.
-interface AuthProviderProps {
-    children: React.ReactNode;
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+function safeJSONParse<T>(value: string | null): T | null {
+  if (!value || value === "undefined" || value === "null") return null;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
 }
 
-const AuthContext = createContext({
-    isAuthenticated: false,
-    getAccessToken: () => "",
-    saveUser: (_userData: AuthResponse) => {},
-    getRefreshToken: () => "",
-    getUser: () => ({} as User | undefined),
-    signOut: () => {},
-});
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
 
-export function AuthProvider({ children }: AuthProviderProps) {
-    const [isAuthenticated, setIsAuthenticated] = useState(false);
-    const [accessToken, setAccessToken] = useState<string>("");
-    const [user, setUser] = useState<User>();
-    const [isLoading, setIsLoading] = useState(true);
-
-    useEffect(() => {
-        checkAuth();
-    }, []);
-
-    async function requestNewAccessToken(refreshToken: string) {
-        try {
-            const response = await fetch(`${API_URL}/refresh-token`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${refreshToken}`,
-                },
-            });
-            if (response.ok) {
-                const json = await response.json() as AccessTokenResponse;
-                if (json.error) {
-                    throw new Error(json.error);
-                }
-                return json.body.accessToken;
-            } else {
-                throw new Error(response.statusText);
-            }
-        } catch (error) {
-            console.log(error);
-            return null;
-        }
+  useEffect(() => {
+    const storedUser = safeJSONParse<User>(localStorage.getItem("user"));
+    const storedToken = localStorage.getItem("token");
+    if (storedUser && storedToken) {
+      setUser(storedUser);
+      setAccessToken(storedToken);
     }
+  }, []);
 
-    async function getUserInfo(accessToken: string) {
-        try {
-            const response = await fetch(`${API_URL}/user`, {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${accessToken}`,
-                },
-            });
-            if (response.ok) {
-                const json = await response.json();
-                if (json.error) {
-                    throw new Error(json.error);
-                }
-                return json.body;
-            } else {
-                throw new Error(response.statusText);
-            }
-        } catch (error) {
-            console.log(error);
-            return null;
-        }
-    }
+  const saveUser = (body: { user: User; accessToken: string }) => {
+    const { user: loggedUser, accessToken: token } = body;
+    setUser(loggedUser);
+    setAccessToken(token);
+    localStorage.setItem("user", JSON.stringify(loggedUser));
+    localStorage.setItem("token", token);
+  };
 
-    async function checkAuth() {
-        const token = getRefreshToken();
-        if (token) {
-            const newAccessToken = await requestNewAccessToken(token);
-            if (newAccessToken) {
-                const userInfo = await getUserInfo(newAccessToken);
-                if (userInfo) {
-                    saveSessionInfo(userInfo, newAccessToken, token);
-                    setIsLoading(false);
-                    return;
-                }
-            }
-        }
-        setIsLoading(false);
-    }
+  const logout = () => {
+    setUser(null);
+    setAccessToken(null);
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    Swal.fire("Logged out", "You have been logged out", "info");
+  };
 
-    function signOut() {
-        setIsAuthenticated(false);
-        setAccessToken("");
-        setUser(undefined);
-        localStorage.removeItem("refreshToken");
-    }
+  const getAccessToken = () => accessToken;
 
-    function saveSessionInfo(userInfo: User, accessToken: string, refreshToken: string) {
-        setAccessToken(accessToken);
-        localStorage.setItem("refreshToken", refreshToken);
-        setIsAuthenticated(true);
-        setUser(userInfo);
-    }
+  return (
+    <AuthContext.Provider value={{ user, accessToken, saveUser, logout, getAccessToken }}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
 
-    function getAccessToken() {
-        return accessToken;
-    }
-
-    function getRefreshToken(): string | null {
-        return localStorage.getItem("refreshToken");
-    }
-
-    function saveUser(userData: AuthResponse) {
-        saveSessionInfo(userData.body.user, userData.body.accessToken, userData.body.refreshToken);
-    }
-
-    function getUser() {
-        return user;
-    }
-
-    return (
-        <AuthContext.Provider
-            value={{ isAuthenticated, getAccessToken, saveUser, getRefreshToken, getUser, signOut }}
-        >
-            {isLoading ? <div>Loading...</div> : children}
-        </AuthContext.Provider>
-    );
-}
-
-// Hook que permite usar las funciones de useContext para la autenticación
-export const useAuth = () => useContext(AuthContext);
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+};

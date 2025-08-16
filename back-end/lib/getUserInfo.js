@@ -1,10 +1,12 @@
-//función que tomaun usario y restringe la info que se devuelve
+//función que toma a un usuario y restringe la info que se devuelve
 function getUserInfo(user) {
-    
-    return {
-        username: user.username,
-        name: user.name,
-        id: user.id || user._id,
-    };
+  return {
+    id: user._id,
+    username: user.username,
+    email: user.email,
+    name: user.name,
+    profileImage: user.profileImage,
+  };
 }
+
 module.exports = getUserInfo;

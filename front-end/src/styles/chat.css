@@ -1,0 +1,92 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300&display=swap');
+
+
+
+
+.header, .nav-link, .main-content, .form-group, .input, .button, .error-message {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+}
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 20px;
+}
+
+.messages {
+  flex-grow: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.message.sent {
+  align-items: flex-end;
+}
+
+.content {
+  font-size: 16px;
+}
+
+.meta {
+  font-size: 12px;
+  margin-top: 5px;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.new-message {
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  border-top: 1px solid #ddd;
+}
+
+.new-message input {
+  flex-grow: 1;
+  padding: 10px;
+  margin-right: 10px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+}
+
+.new-message button {
+  padding: 10px 20px;
+  border: none;
+  background-color: #273c75;
+  color: #fff;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.new-message button:hover {
+  background-color: #fbc531;
+  color: #273c75;
+}
+
+@media (max-width: 600px) {
+  .content {
+    font-size: 14px;
+  }
+
+  .meta {
+    font-size: 10px;
+  }
+
+  .new-message input {
+    padding: 5px;
+  }
+
+  .new-message button {
+    padding: 5px 10px;
+  }
+}

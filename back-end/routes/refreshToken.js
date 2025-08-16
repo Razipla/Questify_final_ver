@@ -1,35 +1,23 @@
-const getTokenFromHeader = require("../Auth/getToken");
-const { generateAccessToken } = require("../Auth/tokensGenerator");
+const router = require("express").Router();
 const { verifyRefreshToken } = require("../Auth/validateToken");
 const { jsonResponse } = require("../lib/jsonResponse");
-const Token = require("../schema/tokens");
-
-const router = require("express").Router();
+const User = require("../schema/user");
 
 router.post("/", async (req, res) => {
-  const refreshToken = getTokenFromHeader(req.headers);
+  const token = req.headers.authorization?.split(" ")[1];
 
-  if (refreshToken) {
-    try {
-      const found = await Token.findOne({ token: refreshToken });
-      if (!found) {
-        return res.status(401).send(jsonResponse(401, { error: "Unauthorized" }));
-      }
+  if (!token) {
+    return res.status(401).json(jsonResponse(401, { error: "Token de refresco no proporcionado" }));
+  }
 
-      const payload = verifyRefreshToken(found.token);
-      if (payload) {
-        const accessToken = generateAccessToken(payload.user);
-        return res.status(200).json(jsonResponse(200, { accessToken }));
-      } else {
-        return res.status(401).send(jsonResponse(401, { error: "Unauthorized" }));
-      }
+  try {
+    const decoded = verifyRefreshToken(token);
+    const user = await User.findById(decoded.user.id);
+    const newAccessToken = user.createAccessToken();
 
-    } catch (error) {
-      return res.status(401).send(jsonResponse(401, { error: "Unauthorized" }));
-    }
-    //Olvidamos los return y enviamos la respuesta multiple veces
-  } else {
-    return res.status(401).send(jsonResponse(401, { error: "Unauthorized" }));
+    res.status(200).json(jsonResponse(200, { accessToken: newAccessToken }));
+  } catch (err) {
+    res.status(401).json(jsonResponse(401, { error: "Token inválido o expirado" }));
   }
 });
 
